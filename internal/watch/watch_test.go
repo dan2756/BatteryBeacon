@@ -143,6 +143,17 @@ func TestFull(t *testing.T) {
 	if evs := w.Observe(Reading{100, battery.Charged, battery.AC}); len(evs) != 1 || evs[0].Name != Full {
 		t.Errorf("got %+v", evs)
 	}
+
+	// 100% on AC while the pack is discharging is not full: the charger
+	// isn't keeping up. Held at 100% (not charging) still is.
+	w = New(Hooks{OnFull: "f"})
+	if evs := w.Observe(Reading{100, battery.Discharging, battery.AC}); len(evs) != 0 {
+		t.Errorf("discharging at 100%% on AC fired %+v", evs)
+	}
+	w = New(Hooks{OnFull: "f"})
+	if evs := w.Observe(Reading{100, battery.NotCharging, battery.AC}); len(evs) != 1 || evs[0].Name != Full {
+		t.Errorf("not charging at 100%% on AC: %+v", evs)
+	}
 }
 
 func TestRearmAtScaleEnds(t *testing.T) {

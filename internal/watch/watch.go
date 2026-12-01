@@ -127,7 +127,10 @@ func (w *Watcher) Observe(r Reading) []Event {
 		}
 	}
 
-	full := r.State == battery.Charged || (r.Percent >= 100 && r.Source == battery.AC)
+	// Charged counts below 100% too. 100% on AC counts while charging or
+	// held there, but not while the pack is discharging: a weak charger
+	// can leave the machine at 100% and already drawing the battery down.
+	full := r.State == battery.Charged || (r.Percent >= 100 && r.Source == battery.AC && r.State != battery.Discharging)
 	switch {
 	case full && w.fullArmed:
 		w.fullArmed = false
