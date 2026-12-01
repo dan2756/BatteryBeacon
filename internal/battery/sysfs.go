@@ -167,6 +167,19 @@ func readSysfsBattery(d sysfsDir, charger *bool) (*Info, error) {
 	if designVoltage == nil || *designVoltage <= 0 {
 		designVoltage = voltage
 	}
+	// Energy is paired with power_now (µW) and charge with current_now (µA).
+	// Some drivers publish only the other file. A missing rate (not a zero
+	// one; zero is a real reading) can be recovered from that file and the
+	// pack voltage, so watts and the time estimate still show up.
+	if rate == nil && voltage != nil && *voltage > 0 {
+		if charge {
+			if p := d.num("power_now"); p != nil {
+				rate = ptr(math.Abs(*p) / *voltage * 1e6) // µW → µA
+			}
+		} else if c := d.num("current_now"); c != nil {
+			rate = ptr(math.Abs(*c) * *voltage / 1e6) // µA → µW
+		}
+	}
 
 	switch pct := d.num("capacity"); {
 	case pct != nil:
