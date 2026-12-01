@@ -117,6 +117,73 @@ func TestReadSysfsZeroDesignVoltage(t *testing.T) {
 	}
 }
 
+func TestReadSysfsRateFallback(t *testing.T) {
+	// Energy batteries are normally paired with power_now, charge batteries
+	// with current_now. A driver that publishes only the other rate file
+	// still has enough, with voltage, to report watts and a time estimate.
+	t.Run("energy from current", func(t *testing.T) {
+		dir := t.TempDir()
+		writeSupply(t, dir, "BAT0", map[string]string{
+			"type": "Battery", "status": "Discharging", "present": "1",
+			"capacity": "72", "energy_now": "36000000", "energy_full": "50000000",
+			"voltage_now": "12000000", "current_now": "-1702000",
+		})
+		in, err := ReadSysfs(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if in.Percent != 72 || in.State != Discharging {
+			t.Fatalf("got %d%% %s", in.Percent, in.State)
+		}
+		if !equalPtr(in.Watts, ptr(-20.42)) || !equalPtr(in.AmperageMA, ptr(-1702)) || !equalPtr(in.TimeRemainingMin, ptr(106)) {
+			t.Errorf("watts=%s amperage=%s remaining=%s", fmtPtr(in.Watts), fmtPtr(in.AmperageMA), fmtPtr(in.TimeRemainingMin))
+		}
+		if in.TimeToFullMin != nil {
+			t.Errorf("time to full = %d, want nil", *in.TimeToFullMin)
+		}
+	})
+
+	t.Run("charge from power", func(t *testing.T) {
+		dir := t.TempDir()
+		writeSupply(t, dir, "BAT0", map[string]string{
+			"type": "Battery", "status": "Charging", "present": "1",
+			"capacity": "50", "charge_now": "5000000", "charge_full": "10000000",
+			"voltage_now": "10000000", "power_now": "10000000",
+		})
+		in, err := ReadSysfs(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !equalPtr(in.Watts, ptr(10.0)) || !equalPtr(in.AmperageMA, ptr(1000)) || !equalPtr(in.TimeToFullMin, ptr(300)) {
+			t.Errorf("watts=%s amperage=%s to_full=%s", fmtPtr(in.Watts), fmtPtr(in.AmperageMA), fmtPtr(in.TimeToFullMin))
+		}
+		if in.TimeRemainingMin != nil {
+			t.Errorf("time remaining = %d, want nil", *in.TimeRemainingMin)
+		}
+	})
+
+	// A zero power_now is a real reading (the driver is briefly reporting
+	// no draw). current_now must not replace it.
+	t.Run("zero power stays", func(t *testing.T) {
+		dir := t.TempDir()
+		writeSupply(t, dir, "BAT0", map[string]string{
+			"type": "Battery", "status": "Discharging", "present": "1",
+			"capacity": "50", "energy_now": "36000000", "energy_full": "50000000",
+			"voltage_now": "12000000", "power_now": "0", "current_now": "2000000",
+		})
+		in, err := ReadSysfs(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := json.Marshal(in.Watts); string(b) != "0" {
+			t.Errorf("watts = %s, want 0", b)
+		}
+		if !equalPtr(in.AmperageMA, ptr(0)) || in.TimeRemainingMin != nil {
+			t.Errorf("amperage=%s remaining=%s, want 0 and nil", fmtPtr(in.AmperageMA), fmtPtr(in.TimeRemainingMin))
+		}
+	})
+}
+
 func TestReadSysfsNoDraw(t *testing.T) {
 	// Drivers briefly report a zero rate while discharging; watts must come
 	// out as 0, not -0.
