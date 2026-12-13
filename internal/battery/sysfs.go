@@ -106,16 +106,31 @@ func chargerOnline(dir string) *bool {
 		}
 		// A supply with no online file is not a charger we can ask.
 		// Treating a missing file as 0 would mark the machine unplugged.
-		switch d.str("online") {
-		case "1":
+		online, ok := supplyOnline(d.str("online"))
+		if !ok {
+			continue
+		}
+		if online {
 			on := true
 			return &on
-		case "0":
-			off := false
-			offline = &off
 		}
+		off := false
+		offline = &off
 	}
 	return offline
+}
+
+// supplyOnline reports whether an online attribute says the supply is
+// connected. 0 is offline. Any positive value is online: the kernel uses 1
+// for a fixed supply, 2 for USB-PD PPS, and 3 for USB-PD adjustable voltage.
+// A missing or non-numeric value is not an answer, so a supply we can't read
+// doesn't count as unplugged.
+func supplyOnline(s string) (online, ok bool) {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
+		return false, false
+	}
+	return n > 0, true
 }
 
 func readSysfsBattery(d sysfsDir, charger *bool) (*Info, error) {

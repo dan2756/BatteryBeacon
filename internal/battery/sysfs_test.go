@@ -281,6 +281,67 @@ func TestReadSysfsChargerTypes(t *testing.T) {
 	}
 }
 
+func TestReadSysfsOnlineModes(t *testing.T) {
+	// online is not a boolean. 0 is unplugged; 1, 2 (USB-PD PPS) and 3
+	// (USB-PD adjustable voltage) are all plugged in. An unplugged fixed
+	// supply must not hide a programmable one that is connected, even when
+	// the offline supply sorts first.
+	tests := []struct {
+		name     string
+		supplies map[string]map[string]string
+		status   string
+		source   PowerSource
+		state    State
+	}{
+		{
+			name:   "pps while discharging",
+			status: "Discharging",
+			supplies: map[string]map[string]string{
+				"usb": {"type": "USB", "online": "2"},
+			},
+			source: AC,
+			state:  Discharging,
+		},
+		{
+			name:   "adjustable voltage",
+			status: "Discharging",
+			supplies: map[string]map[string]string{
+				"usb": {"type": "USB_PD", "online": "3"},
+			},
+			source: AC,
+			state:  Discharging,
+		},
+		{
+			name:   "unplugged mains does not hide pps",
+			status: "Charging",
+			supplies: map[string]map[string]string{
+				"AC":  {"type": "Mains", "online": "0"},
+				"usb": {"type": "USB", "online": "2"},
+			},
+			source: AC,
+			state:  Charging,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeSupply(t, dir, "BAT0", map[string]string{
+				"type": "Battery", "status": tt.status, "capacity": "64", "present": "1",
+			})
+			for name, files := range tt.supplies {
+				writeSupply(t, dir, name, files)
+			}
+			in, err := ReadSysfs(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if in.PowerSource != tt.source || in.State != tt.state {
+				t.Errorf("source = %q, state = %q; want %q, %q", in.PowerSource, in.State, tt.source, tt.state)
+			}
+		})
+	}
+}
+
 func TestReadSysfsEmptyBay(t *testing.T) {
 	// An empty bay is present=0 and must not hide the battery in the next slot.
 	dir := t.TempDir()
