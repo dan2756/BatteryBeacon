@@ -46,8 +46,8 @@ $ batt --json
 | `percent` | charge level, 0–100 |
 | `state` | `charging`, `discharging`, `charged` or `not charging` |
 | `power_source` | `ac` or `battery` |
-| `time_remaining_min` | minutes until empty; `null` while charging or while the OS is still estimating |
-| `time_to_full_min` | minutes until full; `null` unless charging (0 once charged) |
+| `time_remaining_min` | minutes until empty; `null` while charging, not charging, charged, or still estimating |
+| `time_to_full_min` | minutes until full; `null` while discharging, not charging, or still estimating (0 once charged) |
 | `cycle_count` | charge cycles, or `null` when unknown (Linux sysfs uses -1 for that) |
 | `design_capacity_mah` | capacity when new |
 | `max_capacity_mah` | capacity now |
