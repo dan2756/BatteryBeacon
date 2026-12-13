@@ -211,7 +211,9 @@ estimates are worked out from the current draw. If an energy battery has
 no `power_now`, or a charge battery has no `current_now`, that rate is
 computed from the other file and `voltage_now` (a zero rate is kept as
 zero). Whether you're on AC comes from a
-charger's `online` flag. Mains, UPS, USB (including USB-C, USB-PD, and
+charger's `online` flag: `0` is unplugged and any positive value is
+plugged in (`1` fixed, `2` USB-PD PPS, `3` USB-PD adjustable voltage).
+Mains, UPS, USB (including USB-C, USB-PD, and
 BrickID), and wireless supplies all count; a supply with no `online` file
 does not. If nothing reports one, the source is inferred from the battery
 status. `temperature_c` and `condition` are only filled in if the driver
