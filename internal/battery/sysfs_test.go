@@ -212,7 +212,8 @@ func TestReadSysfsNoDraw(t *testing.T) {
 }
 
 func TestReadSysfsBatteryDir(t *testing.T) {
-	// BATTERY_DIR may point straight at the battery.
+	// BATTERY_DIR may point straight at the battery. The sibling AC
+	// adapter is offline, so the source is battery either way.
 	in, err := ReadSysfs(filepath.Join("testdata", "sysfs", "energy", "BAT0"))
 	if err != nil {
 		t.Fatal(err)
@@ -220,9 +221,64 @@ func TestReadSysfsBatteryDir(t *testing.T) {
 	if in.Percent != 69 || in.State != Discharging {
 		t.Errorf("got %d%% %s", in.Percent, in.State)
 	}
-	// Without a charger to ask, the source is inferred from the status.
 	if in.PowerSource != BatteryPower {
 		t.Errorf("power source = %q, want battery", in.PowerSource)
+	}
+}
+
+func TestReadSysfsBatteryDirUsesSiblingCharger(t *testing.T) {
+	// Pointing at the battery must not hide a charger next to it.
+	// Discharging while plugged in is on AC; charging with the adapter
+	// offline is on battery. Guessing from status gets both wrong.
+	dir := t.TempDir()
+	writeSupply(t, dir, "BAT0", map[string]string{
+		"type": "Battery", "status": "Discharging", "capacity": "40", "present": "1",
+	})
+	writeSupply(t, dir, "ADP1", map[string]string{
+		"type": "Mains", "online": "1",
+	})
+	bat := filepath.Join(dir, "BAT0")
+	in, err := ReadSysfs(bat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.PowerSource != AC || in.State != Discharging {
+		t.Errorf("plugged in: source = %q, state = %q; want ac, discharging", in.PowerSource, in.State)
+	}
+	// A trailing slash still names the same battery directory.
+	in, err = ReadSysfs(bat + string(os.PathSeparator))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.PowerSource != AC {
+		t.Errorf("trailing slash: source = %q, want ac", in.PowerSource)
+	}
+
+	writeSupply(t, dir, "BAT0", map[string]string{
+		"type": "Battery", "status": "Charging", "capacity": "40", "present": "1",
+	})
+	writeSupply(t, dir, "ADP1", map[string]string{
+		"type": "Mains", "online": "0",
+	})
+	in, err = ReadSysfs(bat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.PowerSource != BatteryPower || in.State != Charging {
+		t.Errorf("unplugged: source = %q, state = %q; want battery, charging", in.PowerSource, in.State)
+	}
+
+	// A copied battery with no sibling charger still infers from status.
+	alone := t.TempDir()
+	writeSupply(t, alone, "BAT0", map[string]string{
+		"type": "Battery", "status": "Discharging", "capacity": "40", "present": "1",
+	})
+	in, err = ReadSysfs(filepath.Join(alone, "BAT0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.PowerSource != BatteryPower {
+		t.Errorf("no sibling charger: source = %q, want battery", in.PowerSource)
 	}
 }
 
