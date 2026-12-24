@@ -187,7 +187,7 @@ systemctl --user enable --now batt-watch
 
 | Variable | Effect |
 | --- | --- |
-| `BATTERY_DIR` | Linux only: read batteries from this directory instead of `/sys/class/power_supply`. It can also point straight at one battery, e.g. `/sys/class/power_supply/BAT1`. Handy for testing against a copy of sysfs. |
+| `BATTERY_DIR` | Linux only: read batteries from this directory instead of `/sys/class/power_supply`. It can also point straight at one battery, e.g. `/sys/class/power_supply/BAT1`; chargers next to that battery still decide whether the machine is on AC. Handy for testing against a copy of sysfs. |
 
 ## Platform notes
 

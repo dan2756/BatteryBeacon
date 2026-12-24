@@ -18,11 +18,19 @@ const DefaultSysfsDir = "/sys/class/power_supply"
 // /sys/class/power_supply (BAT0/, AC/, ...). dir may also be a single
 // battery's directory. Both energy_* and charge_* batteries are supported.
 func ReadSysfs(dir string) (*Info, error) {
+	dir = filepath.Clean(dir)
 	bat, err := findSysfsBattery(dir)
 	if err != nil {
 		return nil, err
 	}
-	return readSysfsBattery(bat, chargerOnline(dir))
+	charger := chargerOnline(dir)
+	// Chargers sit beside the battery, not inside it. When dir is the
+	// battery itself, look at the parent so AC vs battery still comes
+	// from a supply's online flag instead of being guessed from status.
+	if charger == nil && sysfsDir(dir).str("type") == "Battery" {
+		charger = chargerOnline(filepath.Dir(dir))
+	}
+	return readSysfsBattery(bat, charger)
 }
 
 // sysfsDir is one power supply's directory.
